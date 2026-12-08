@@ -42,6 +42,21 @@
     .muted { color: #c7d4e8; }
     footer { border-width: 1px 0 0; padding: 1.5rem 0; }
     footer p { margin: .5rem 0; }
+
+    fieldset { border: 1px solid #34445d; border-radius: .65rem; padding: 1rem; }
+    legend { font-weight: 700; padding: 0 .4rem; }
+    .check-row { display: flex; gap: .75rem; align-items: flex-start; padding: .65rem 0; }
+    .check-row input { flex: 0 0 auto; width: 1.2rem; height: 1.2rem; margin-top: .2rem; accent-color: #a7d8ff; }
+    button { font: inherit; cursor: pointer; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid #fbbf24; outline-offset: 4px; }
+    button:disabled { cursor: default; opacity: .6; }
+    textarea { display: block; width: 100%; margin-top: .5rem; padding: 1rem; border: 1px solid #657891; border-radius: .4rem; background: #0b1220; color: #e5edf8; font: .95rem/1.5 ui-monospace, monospace; resize: vertical; }
+    .print-only { display: none; }
+    @media print {
+      #handoff-checks, #handoff-results, .screen-only { display: none; }
+      .print-only { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; border: 1px solid #777; padding: 1rem; }
+    }
+
     @media print {
       :root { color-scheme: light; background: white; color: #111; font-size: 11pt; }
       header, .actions, .skip, footer nav { display: none; }
@@ -74,9 +89,42 @@
       <p class="intro">Map how an inquiry becomes an owned opportunity. Define the source record, the facts your team needs and who follows through before configuring a CRM workflow.</p>
       <p class="muted">This is a planning guide. It does not store contacts, connect to a CRM, score leads or send messages.</p>
       <div class="actions">
-        <a class="button" href="#handoff">Prepare a CRM handoff</a>
+        <a class="button" href="#quick-review">Build a handoff brief</a>
         <a href="https://ziontechgroup.com/en/discovery/">Start free online Discovery</a>
       </div>
+
+
+      <section id="quick-review" aria-labelledby="quick-review-title">
+        <h2 id="quick-review-title">Build a handoff brief in this browser</h2>
+        <p>Mark only the facts you have confirmed. This local checklist orders the remaining actions and creates a plain text brief from your selections. It does not assess lead quality or verify your CRM records.</p>
+        <noscript><p class="note">Enable JavaScript to use the checklist. The planning guide and resource links below remain available.</p></noscript>
+        <fieldset id="handoff-checks" disabled>
+          <legend>Confirmed handoff checkpoints</legend>
+          <label class="check-row"><input id="check-preferences" type="checkbox" data-handoff="preferences"><span>Communication preferences and any opt-out have been reviewed.</span></label>
+          <label class="check-row"><input id="check-owner" type="checkbox" data-handoff="owner"><span>One accountable owner has accepted the next step.</span></label>
+          <label class="check-row"><input id="check-history" type="checkbox" data-handoff="history"><span>The existing contact, company and conversation have been checked for duplicates.</span></label>
+          <label class="check-row"><input id="check-scope" type="checkbox" data-handoff="scope"><span>The requested outcome and customer-confirmed facts are recorded.</span></label>
+          <label class="check-row"><input id="check-next" type="checkbox" data-handoff="next"><span>The next action and its review date are recorded.</span></label>
+        </fieldset>
+        <div id="handoff-results">
+          <h3 id="handoff-status" aria-live="polite">Checklist is waiting for JavaScript.</h3>
+          <p>Review these actions in order. A marked checkpoint records your confirmation; it does not authorize an order or contact a customer.</p>
+          <ol id="handoff-priorities" class="steps"></ol>
+        </div>
+        <div class="screen-only">
+          <label for="handoff-summary"><strong>Plain text brief</strong></label>
+          <textarea id="handoff-summary" rows="12" readonly aria-describedby="summary-note"></textarea>
+          <p id="summary-note">No contact details are requested. Your selections stay in this page; the checklist does not save them or send them anywhere.</p>
+          <div class="actions">
+            <button class="button" id="copy-handoff" type="button" disabled>Copy brief</button>
+            <button class="button" id="print-handoff" type="button" disabled>Print brief and guide</button>
+            <button class="button" id="reset-handoff" type="button" disabled>Clear selections</button>
+          </div>
+          <p id="copy-status" role="status"></p>
+        </div>
+        <pre id="handoff-print-summary" class="print-only"></pre>
+        <p><a href="https://ziontechgroup.com/en/discovery/">Continue with free online Discovery</a> to explore resources for your priorities.</p>
+      </section>
 
       <section id="handoff" aria-labelledby="handoff-title">
         <h2 id="handoff-title">Agree four parts of the record</h2>
@@ -133,5 +181,97 @@
       <nav aria-label="Footer navigation"><a href="https://ziontechgroup.com/apps/">App catalog</a><a href="https://ziontechgroup.com/en/discovery/">Free online Discovery</a></nav>
     </div>
   </footer>
+  <script id="handoff-rules">
+const HANDOFF_CHECKS = Object.freeze([
+  { id: 'preferences', label: 'Communication preferences reviewed', action: 'Review communication preferences and any opt-out before contacting the customer.' },
+  { id: 'owner', label: 'Accountable owner confirmed', action: 'Assign one accountable owner and obtain their acceptance of the next step.' },
+  { id: 'history', label: 'Existing records and conversation checked', action: 'Check existing contact, company and conversation records before creating another record or message.' },
+  { id: 'scope', label: 'Requested outcome and confirmed facts recorded', action: 'Record the requested outcome and separate confirmed facts from unanswered questions.' },
+  { id: 'next', label: 'Next action and review date recorded', action: 'Record a specific next action and its review date.' }
+].map(function (check) { return Object.freeze(check); }));
+
+function reviewHandoff(selections) {
+  const confirmed = HANDOFF_CHECKS.filter(function (check) { return selections[check.id] === true; });
+  const pending = HANDOFF_CHECKS.filter(function (check) { return selections[check.id] !== true; });
+  const lines = [
+    'Zion CRM handoff self-review',
+    'Confirmed checkpoints: ' + confirmed.length + ' of ' + HANDOFF_CHECKS.length,
+    '',
+    'Marked confirmed:'
+  ];
+  confirmed.forEach(function (check) { lines.push('- ' + check.label); });
+  if (confirmed.length === 0) { lines.push('- None marked confirmed.'); }
+  lines.push('', 'Remaining priorities:');
+  pending.forEach(function (check, index) { lines.push((index + 1) + '. ' + check.action); });
+  if (pending.length === 0) { lines.push('No open checkpoints in this self-review. The owner still confirms the handoff.'); }
+  lines.push('', 'This brief records your selections only. It does not verify CRM data, authorize an order or send a message.');
+  return { confirmed: confirmed, pending: pending, summary: lines.join('\n') };
+}
+  </script>
+  <script id="handoff-ui">
+(function () {
+  'use strict';
+  const fieldset = document.getElementById('handoff-checks');
+  const inputs = Array.from(fieldset.querySelectorAll('[data-handoff]'));
+  const summary = document.getElementById('handoff-summary');
+  const priorities = document.getElementById('handoff-priorities');
+  const status = document.getElementById('copy-status');
+  const copy = document.getElementById('copy-handoff');
+  const print = document.getElementById('print-handoff');
+  const reset = document.getElementById('reset-handoff');
+
+  function render() {
+    const selections = {};
+    inputs.forEach(function (input) { selections[input.dataset.handoff] = input.checked; });
+    const result = reviewHandoff(selections);
+    document.getElementById('handoff-status').textContent = result.confirmed.length + ' of ' + HANDOFF_CHECKS.length + ' checkpoints marked confirmed';
+    priorities.replaceChildren();
+    result.pending.forEach(function (check) {
+      const item = document.createElement('li');
+      item.textContent = check.action;
+      priorities.appendChild(item);
+    });
+    if (result.pending.length === 0) {
+      const item = document.createElement('li');
+      item.textContent = 'No open checkpoints in this self-review. The owner still confirms the handoff.';
+      priorities.appendChild(item);
+    }
+    summary.value = result.summary;
+    document.getElementById('handoff-print-summary').textContent = result.summary;
+    status.textContent = '';
+  }
+
+  function selectForManualCopy() {
+    summary.focus();
+    summary.select();
+    status.textContent = 'Automatic copying is unavailable. The brief is selected; use your browser or keyboard copy command.';
+  }
+
+  inputs.forEach(function (input) { input.addEventListener('change', render); });
+  copy.addEventListener('click', async function () {
+    if (!navigator.clipboard || !window.isSecureContext) {
+      selectForManualCopy();
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(summary.value);
+      status.textContent = 'Brief copied.';
+    } catch (error) {
+      selectForManualCopy();
+    }
+  });
+  print.addEventListener('click', function () { window.print(); });
+  reset.addEventListener('click', function () {
+    inputs.forEach(function (input) { input.checked = false; });
+    render();
+    status.textContent = 'Selections cleared.';
+  });
+  render();
+  fieldset.disabled = false;
+  copy.disabled = false;
+  print.disabled = false;
+  reset.disabled = false;
+}());
+  </script>
 </body>
 </html>
